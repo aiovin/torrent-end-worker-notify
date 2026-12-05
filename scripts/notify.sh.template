@@ -52,7 +52,7 @@ Examples:
   notify.sh -w https://worker.example.workers.dev -t TOKEN -n ntfy -i my-topic -- "Ubuntu ISO" 4294967296
 
   # Run straight from a repository:
-  bash -c "\$(curl -SsfL https://raw.githubusercontent.com/USER/REPO/refs/heads/main/scripts/notify.sh)" -- -w https://worker.example.workers.dev -t TOKEN -n tg -g BOT_TOKEN -c CHAT_ID -- "Ubuntu ISO" 4294967296
+  bash -c "\$(curl -SsfL https://raw.githubusercontent.com/USER/REPO/refs/heads/main/scripts/notify.sh.template)" -- -w https://worker.example.workers.dev -t TOKEN -n tg -g BOT_TOKEN -c CHAT_ID -- "Ubuntu ISO" 4294967296
 EOF
 }
 

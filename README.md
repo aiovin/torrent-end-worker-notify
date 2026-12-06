@@ -1,14 +1,14 @@
 # torrent-end-worker-notify
 
 <p align="left">
-  <img src="images/image.png" alt="image" width="500">
+  <img src="images/image.png" alt="Notification example" width="500">
 </p>
 
 A tiny Cloudflare Worker that sends "download complete" notifications to Telegram or ntfy, plus a bash client for qBittorrent.
 
 The client sends a JSON request with a Bearer token; the worker checks the token against Workers KV and forwards the message.
 
-## Deploy the worker
+## Set up the worker
 
 ```bash
 git clone https://github.com/aiovin/torrent-end-worker-notify.git
@@ -19,7 +19,7 @@ cp wrangler.jsonc.template wrangler.jsonc
 npx wrangler login
 ```
 
-Create the KV namespace for API tokens. Accept the default binding name (`torrent_notify_tokens`):
+Create the KV namespace for API tokens. Accept the default binding name (`torrent_notify_tokens`) and let it add the binding to `wrangler.jsonc`:
 
 ```bash
 npx wrangler kv namespace create torrent_notify_tokens
@@ -41,13 +41,13 @@ npx wrangler kv key put --binding=torrent_notify_tokens --remote "GENERATED_API_
 > npx wrangler kv key delete --binding=torrent_notify_tokens --remote "GENERATED_API_TOKEN"
 > ```
 
-### Deploy:
+## Deploy
 
 ```bash
 npx wrangler deploy
 ```
 
-Now the worker is ready.
+Wrangler prints the worker URL (`https://<name>.<your-subdomain>.workers.dev`); use it as `WORKER_URL` below. Now the worker is ready.
 
 ## Test the worker manually
 
@@ -60,7 +60,9 @@ curl -X POST "https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev" \
   -d '{"name":"Ubuntu ISO","size":"4294967296","to":"ntfy","topic":"YOUR_NTFY_TOPIC"}'
 ```
 
-For Telegram use `"to":"tg"` together with `"tg_token":"BOT_TOKEN"` and `"chat_id":"CHAT_ID"` instead of `topic`.
+A successful request returns HTTP `204` with no body, and the notification arrives.
+
+For Telegram use `"to":"tg"` together with `"tg_token":"BOT_TOKEN"` and `"chat_id":"CHAT_ID"` instead of `topic`. An optional `"title"` field overrides the default notification title.
 
 The helper script below builds this JSON for you (with proper escaping of quotes and special characters in torrent names) and keeps the long command out of qBittorrent's settings, so the qBittorrent command is just `notify.sh -- "%N" "%Z"`.
 
@@ -85,6 +87,9 @@ In qBittorrent (Options → Downloads → Run external program on torrent finish
 /path/to/scripts/notify.sh -- "%N" "%Z"
 ```
 
+> [!TIP]
+> The optional `TITLE` setting (or `-j`/`--title`) overrides the notification title; if empty, the worker's default is used.
+
 See `notify.sh --help` for all options.
 
 ## Local development
@@ -98,4 +103,5 @@ Local KV is separate from the remote one; add test tokens with `--local` instead
 ## Notes
 
 - Telegram bot token, chat ID and ntfy topic are sent by the client in each request and are never stored by the worker.
+- Tokens in KV are stored as plain text; only you have access to the namespace.
 - `scripts/notify.sh` and `wrangler.jsonc` are in `.gitignore` so your secrets and IDs stay out of the repo.

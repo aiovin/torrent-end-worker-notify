@@ -21,6 +21,9 @@ NTFY_TOPIC=""
 
 LOGFILE="${HOME}/torrent-end-worker-notify.log"
 
+# Optional
+TITLE=""
+
 # ===========================
 
 usage() {
@@ -32,12 +35,13 @@ Defaults can be set in the settings block at the top of this script;
 command-line options override them.
 
 Options:
-  -w, --worker-url URL       Worker URL (required)
+  -e, --worker-url URL       Worker URL (required)
   -t, --worker-token TOKEN   Worker API token (required)
-  -n, --notify-to TYPE       Notification type: "tg" or "ntfy" (default: tg)
+  -o, --notify-to TYPE       Notification type: "tg" or "ntfy" (default: tg)
   -g, --tg-token TOKEN       Telegram bot token (required for tg)
-  -c, --tg-chat-id ID        Telegram chat ID (required for tg)
+  -d, --tg-chat-id ID        Telegram chat ID (required for tg)
   -i, --ntfy-topic TOPIC     ntfy topic (required for ntfy)
+  -j, --title TITLE          Notification title (default: set by the worker)
   -l, --log-file PATH        Log file path (current: ${LOGFILE})
   -h, --help                 Show this help and exit
 
@@ -49,10 +53,10 @@ Examples:
   notify.sh -- "%N" "%Z"
 
   # Everything passed on the command line:
-  notify.sh -w https://worker.example.workers.dev -t TOKEN -n ntfy -i my-topic -- "Ubuntu ISO" 4294967296
+  notify.sh -e https://worker.example.workers.dev -t TOKEN -o ntfy -i my-topic -- "Ubuntu ISO" 4294967296
 
   # Run straight from a repository:
-  bash -c "\$(curl -SsfL https://raw.githubusercontent.com/USER/REPO/refs/heads/main/scripts/notify.sh.template)" -- -w https://worker.example.workers.dev -t TOKEN -n tg -g BOT_TOKEN -c CHAT_ID -- "Ubuntu ISO" 4294967296
+  bash -c "\$(curl -SsfL https://raw.githubusercontent.com/USER/REPO/refs/heads/main/scripts/notify.sh)" -- -e https://worker.example.workers.dev -t TOKEN -o tg -g BOT_TOKEN -d CHAT_ID -- "Ubuntu ISO" 4294967296
 EOF
 }
 
@@ -79,12 +83,13 @@ positional=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
         -h|--help)          usage; exit 0 ;;
-        -w|--worker-url)    [[ $# -ge 2 ]] || die "Option $1 requires a value"; WORKER_URL="$2";       shift ;;
+        -e|--worker-url)    [[ $# -ge 2 ]] || die "Option $1 requires a value"; WORKER_URL="$2";       shift ;;
         -t|--worker-token)  [[ $# -ge 2 ]] || die "Option $1 requires a value"; WORKER_API_TOKEN="$2"; shift ;;
-        -n|--notify-to)     [[ $# -ge 2 ]] || die "Option $1 requires a value"; NOTIFY_TO="$2";        shift ;;
+        -o|--notify-to)     [[ $# -ge 2 ]] || die "Option $1 requires a value"; NOTIFY_TO="$2";        shift ;;
         -g|--tg-token)      [[ $# -ge 2 ]] || die "Option $1 requires a value"; TG_TOKEN="$2";         shift ;;
-        -c|--tg-chat-id)    [[ $# -ge 2 ]] || die "Option $1 requires a value"; TG_CHAT_ID="$2";       shift ;;
+        -d|--tg-chat-id)    [[ $# -ge 2 ]] || die "Option $1 requires a value"; TG_CHAT_ID="$2";       shift ;;
         -i|--ntfy-topic)    [[ $# -ge 2 ]] || die "Option $1 requires a value"; NTFY_TOPIC="$2";       shift ;;
+        -j|--title)         [[ $# -ge 2 ]] || die "Option $1 requires a value"; TITLE="$2";            shift ;;
         -l|--log-file)      [[ $# -ge 2 ]] || die "Option $1 requires a value"; LOGFILE="$2";          shift ;;
         --)                 shift; positional+=("$@"); break ;;
         -*)                 die "Invalid option: $1" ;;
@@ -104,11 +109,11 @@ if [[ ${#positional[@]} -ne 2 || -z "$name" || -z "$size" ]]; then
 fi
 
 if [[ -z "$WORKER_URL" || -z "$WORKER_API_TOKEN" ]]; then
-    die "Worker URL and worker API token are required (-w, -t)"
+    die "Worker URL and worker API token are required (-e, -t)"
 fi
 
 case "$NOTIFY_TO" in
-    tg)   [[ -n "$TG_TOKEN" && -n "$TG_CHAT_ID" ]] || die "Telegram notifications require a bot token and chat ID (-g, -c)" ;;
+    tg)   [[ -n "$TG_TOKEN" && -n "$TG_CHAT_ID" ]] || die "Telegram notifications require a bot token and chat ID (-g, -d)" ;;
     ntfy) [[ -n "$NTFY_TOPIC" ]] || die "ntfy notifications require a topic (-i)" ;;
     *)    die "Invalid notification type: '$NOTIFY_TO' (use \"tg\" or \"ntfy\")" ;;
 esac
@@ -123,7 +128,8 @@ if ! payload=$(jq -n \
   --arg tg_token "$TG_TOKEN" \
   --arg chat_id "$TG_CHAT_ID" \
   --arg topic "$NTFY_TOPIC" \
-  '{name: $name, size: $size, to: $to, tg_token: $tg_token, chat_id: $chat_id, topic: $topic}'); then
+  --arg title "$TITLE" \
+  '{name: $name, size: $size, to: $to, tg_token: $tg_token, chat_id: $chat_id, topic: $topic, title: $title}'); then
   log "ERROR: failed to build JSON for '$name'"
   exit 1
 fi
@@ -131,6 +137,7 @@ fi
 # Send the request
 code=$(curl -sS -o /dev/null -w "%{http_code}" \
   --max-time 15 \
+  --retry 1 --retry-delay 5 \
   -X POST "$WORKER_URL" \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer $WORKER_API_TOKEN" \

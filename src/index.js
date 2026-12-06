@@ -10,7 +10,15 @@ async function sendNotify(topic, text, title = "Worker") {
       message: text,
     }),
   });
-  if (!r.ok) throw new Error(`ntfy error: ${r.status}`);
+  if (!r.ok) {
+    const body = (await r.text()).slice(0, 200);
+    throw new Error(`ntfy error: ${r.status} ${body}`);
+  }
+}
+
+// Escapes characters that are special in Telegram HTML
+function escapeHtml(s) {
+  return s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
 // Sends a message via Telegram
@@ -19,9 +27,12 @@ async function sendTelegram(botToken, chatId, text) {
         signal: AbortSignal.timeout(10000),
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: chatId, text }),
+        body: JSON.stringify({ chat_id: chatId, text, parse_mode: "HTML" }),
       });
-    if (!r.ok) throw new Error(`Telegram error: ${r.status}`);
+    if (!r.ok) {
+      const body = (await r.text()).slice(0, 200);
+      throw new Error(`Telegram error: ${r.status} ${body}`);
+    }
 }
 
 // Formats a byte count into a human-readable string
@@ -70,7 +81,7 @@ export default {
       const name = data.name ?? "n/a";
       const size = formatSize(Number(data.size));
 
-      const title = `✅ Download complete!`;
+      const title = data.title ? String(data.title).slice(0, 100) : "✅ Download complete!";
       const text = `📂 ${name}\n📦 ${size}`;
 
       // Dispatch the notification
@@ -80,7 +91,7 @@ export default {
           return new Response("tg_token and chat_id are required", { status: 400 });
         }
         // Send via Telegram
-        await sendTelegram(data.tg_token, data.chat_id, `${title}\n${text}`);
+        await sendTelegram(data.tg_token, data.chat_id, `<b>${escapeHtml(title)}</b>\n${escapeHtml(text)}`);
       } else if (data.to === "ntfy") {
         if (!data.topic) {
           return new Response("topic is required", { status: 400 });
@@ -94,7 +105,10 @@ export default {
       return new Response(null, { status: 204 });
     } catch (e) {
       console.error(e);
-      return new Response("Failed to send notification", { status: 500 });
+      const timeout = e.name === "TimeoutError";
+      return new Response(timeout ? "Upstream timeout" : e.message, {
+        status: timeout ? 504 : 502,
+      });
     }
   },
 };

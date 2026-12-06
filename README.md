@@ -29,27 +29,32 @@ Generate a token and add it to KV (the token must be 64 characters):
 
 ```bash
 openssl rand -hex 32
+```
+
+```bash
 npx wrangler kv key put --binding=torrent_notify_tokens --remote "GENERATED_API_TOKEN" '{"user":"USERNAME"}'
 ```
 
-Deploy:
+> [!NOTE]
+> To revoke a token, delete its key:
+> ```bash
+> npx wrangler kv key delete --binding=torrent_notify_tokens --remote "GENERATED_API_TOKEN"
+> ```
+
+### Deploy:
 
 ```bash
 npx wrangler deploy
 ```
 
-Wrangler prints the worker URL. To revoke a token, delete its key:
-
-```bash
-npx wrangler kv key delete --binding=torrent_notify_tokens --remote "GENERATED_API_TOKEN"
-```
+Now the worker is ready.
 
 ## Test the worker manually
 
 You can check the deployed worker with plain `curl`, without the helper script:
 
 ```bash
-curl -i -X POST "https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev" \
+curl -X POST "https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev" \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer GENERATED_API_TOKEN" \
   -d '{"name":"Ubuntu ISO","size":"4294967296","to":"ntfy","topic":"YOUR_NTFY_TOPIC"}'
@@ -94,7 +99,3 @@ Local KV is separate from the remote one; add test tokens with `--local` instead
 
 - Telegram bot token, chat ID and ntfy topic are sent by the client in each request and are never stored by the worker.
 - `scripts/notify.sh` and `wrangler.jsonc` are in `.gitignore` so your secrets and IDs stay out of the repo.
-
-## License
-
-MIT

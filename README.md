@@ -4,6 +4,11 @@
   <img src="images/image.png" alt="Notification example" width="500">
 </p>
 
+> [!NOTE]
+> The same notifications can be sent by a single standalone Python script, no worker needed. This project exists mostly for fun and practice. Feel free to use the script instead: [scripts/standalone/README.md](scripts/standalone/README.md).
+
+---
+
 A tiny Cloudflare Worker that sends "download complete" notifications to Telegram or ntfy, plus a bash client for qBittorrent.
 
 The client sends a JSON request with a Bearer token; the worker checks the token against Workers KV and forwards the message.

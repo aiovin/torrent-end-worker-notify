@@ -62,3 +62,5 @@ dist
 
 scripts/notify.sh
 wrangler.jsonc
+
+scripts/standalone/qb-notify-standalone.py

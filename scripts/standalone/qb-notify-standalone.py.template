@@ -1,0 +1,103 @@
+#!/path/to/your/venv/bin/python3
+
+import logging
+import asyncio
+import sys
+from html import escape
+import aiohttp
+from aiogram import Bot
+from aiogram.client.session.aiohttp import AiohttpSession
+
+# ==========================
+
+# Required. Notification type: "tg" or "ntfy"
+NOTIFY_VIA = "tg"
+
+# Required for tg. Telegram bot token
+API_TOKEN = ""
+# Required for tg. Your chat ID
+TELEGRAM_ID = 0
+
+# Optional. Send Telegram requests through a proxy
+USE_PROXY_FOR_TG = False
+# Optional. Send ntfy requests through a proxy
+USE_PROXY_FOR_NTFY = False
+# Required only if one of the proxy options above is enabled
+PROXY_URL = "http://127.0.0.1:1080"
+
+# Required for ntfy. Full topic URL
+NTFY_URL = "https://ntfy.sh/YOUR-TOPIC"
+
+# Required. Log file path (the directory must exist and be writable)
+LOGFILE = "/path/to/your/logs/logs.log"
+
+# ==========================
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s - %(levelname)s - %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+    filename=LOGFILE
+)
+
+session = AiohttpSession(proxy=PROXY_URL) if USE_PROXY_FOR_TG else None
+
+PROXY_LABEL_NTFY = "/proxy" if USE_PROXY_FOR_NTFY else ""
+PROXY_LABEL_TG = "/proxy" if USE_PROXY_FOR_TG else ""
+
+def format_size(size_bytes: int) -> str:
+    gb = size_bytes / (1024 ** 3)
+    if gb >= 1000:
+        return f"{gb / 1024:.2f} TB"
+    elif gb >= 1:
+        return f"{gb:.2f} GB"
+    else:
+        return f"{size_bytes / (1024 ** 2):.2f} MB"
+
+async def send_ntfy(torrent_name: str, size_text: str) -> None:
+    connector = aiohttp.TCPConnector()
+    proxy = PROXY_URL if USE_PROXY_FOR_NTFY else None
+    async with aiohttp.ClientSession(connector=connector) as s:
+
+        logging.info(f"Download complete - sending notification [NTFY{PROXY_LABEL_NTFY}]: '{torrent_name}', size={size_text}.")
+        await s.post(
+            NTFY_URL,
+            data=f"📂{torrent_name}\n📦{size_text}".encode("utf-8"),
+            headers={"Title": "✅ Download complete!"},
+            proxy=proxy
+        )
+
+async def send_notification(torrent_name: str, size_text: str) -> None:
+    try:
+        if NOTIFY_VIA == "ntfy":
+            await send_ntfy(torrent_name, size_text)
+        else:
+            bot = Bot(token=API_TOKEN, session=session)
+            try:
+                message = (
+                    "✅ <b>Download complete!</b>\n"
+                    f"📂 {escape(torrent_name)}\n"
+                    f"📦 {size_text}"
+                )
+
+                logging.info(f"Download complete - sending notification [TG{PROXY_LABEL_TG}]: '{torrent_name}', size={size_text}.")
+                await bot.send_message(chat_id=TELEGRAM_ID, text=message, parse_mode="HTML")
+            finally:
+                await bot.session.close()
+    except Exception as e:
+        logging.error(f"Failed to send notification: {e}")
+
+def main() -> None:
+    torrent_name = sys.argv[1] if len(sys.argv) > 1 else "n/a"
+    raw_size = sys.argv[2] if len(sys.argv) > 2 else None
+
+    try:
+        size_text = format_size(int(raw_size)) if raw_size else "n/a"
+    except ValueError:
+        logging.warning(f"Invalid size format: {raw_size}")
+        size_text = "n/a"
+
+    asyncio.run(send_notification(torrent_name, size_text))
+
+if __name__ == "__main__":
+    main()
